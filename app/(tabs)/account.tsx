@@ -34,13 +34,6 @@ export default function AccountScreen() {
         />
 
         <AnimatedButton
-          title="Nodos de retiro"
-          onPress={() => router.push('/account/pickup-nodes')}
-          icon={{ type: 'material', name: 'location-on' }}
-          style={styles.fullWidthButton}
-        />
-
-        <AnimatedButton
           title="Mis datos personales"
           onPress={() => router.push('/account/personal-data')}
           icon={{ type: 'material', name: 'person' }}
