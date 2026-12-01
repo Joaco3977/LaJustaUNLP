@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   View,
 } from 'react-native';
@@ -18,24 +19,142 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 
-import { useNodes } from '@/hooks/use-nodes';
 import { useProducts } from '@/hooks/use-products';
 
 import { useCartStore } from '@/stores/cart.store';
 
-const MAP_STYLE =
-  'https://tiles.openfreemap.org/styles/liberty';
+/* ---------------- Constants ---------------- */
+
+const API_URL = 'https://lajustaunlp.com.ar/api/general/active';
+
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
 const INITIAL_CENTER: [number, number] = [
   -57.9544,
   -34.9214,
 ];
 
+/* ---------------- Types ---------------- */
+
+type NodeAddress = {
+  street?: string;
+  number?: string;
+  betweenStreets?: string;
+  latitude?: number | string;
+  longitude?: number | string;
+};
+
+type PickupNode = {
+  id: number;
+  name: string;
+  address: NodeAddress;
+  phone?: string | null;
+  deletedAt?: string | null;
+  hasFridge: boolean;
+};
+
+type ActiveNode = {
+  id: number;
+  node: PickupNode;
+  day: string;
+  dateTimeFrom: string;
+  dateTimeTo: string;
+};
+
+type ActiveResponse = {
+  activeNodes: ActiveNode[];
+};
+
+/* ---------------- Helpers ---------------- */
+
+function getNodeCoordinates(address: NodeAddress): [number, number] | null {
+  let latitude = Number(address.latitude);
+  let longitude = Number(address.longitude);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude)
+  ) {
+    return null;
+  }
+
+  // Coordenadas de la región de La Plata.
+  const isValidRegion = (
+    lat: number,
+    lng: number,
+  ) =>
+    lat >= -36 &&
+    lat <= -33 &&
+    lng >= -60.5 &&
+    lng <= -57;
+
+  // Algunos registros del backend tienen latitud y longitud invertidas.
+  if (!isValidRegion(latitude, longitude)) {
+    if (isValidRegion(longitude, latitude)) {
+      [latitude, longitude] = [longitude, latitude];
+    } else {
+      return null;
+    }
+  }
+
+  return [longitude, latitude];
+}
+
+function formatPickupDate(date: string): string {
+  const parsedDate = new Date(date);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'Fecha no disponible';
+  }
+
+  const formatted = parsedDate.toLocaleDateString('es-AR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  });
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+function formatNodeAddress(address: NodeAddress): string {
+  const street = address.street?.trim();
+  const number = address.number?.trim();
+  const betweenStreets = address.betweenStreets?.trim();
+
+  let result = '';
+
+  if (street) {
+    result = street;
+
+    if (number && number.toLowerCase() !== 's/n') {
+      result += ` N° ${number}`;
+    } else if (number) {
+      result += ` ${number}`;
+    }
+  }
+
+  if (betweenStreets) {
+    result += result
+      ? ` — ${betweenStreets}`
+      : betweenStreets;
+  }
+
+  return result || 'Dirección no disponible';
+}
+
+/* ---------------- Screen ---------------- */
+
 export default function PickupNodeScreen() {
   const router = useRouter();
 
   const [selectedNodeId, setSelectedNodeId] =
     useState<number | null>(null);
+
+  const [activeNodes, setActiveNodes] = useState<ActiveNode[]>([]);
+  const [nodesLoading, setNodesLoading] = useState(true);
+  const [nodesError, setNodesError] = useState(false);
 
   /* ---------------- Cart ---------------- */
 
@@ -71,19 +190,60 @@ export default function PickupNodeScreen() {
     (product) => product.needCold === true,
   );
 
-  /* ---------------- Nodes ---------------- */
+  /* ---------------- Active nodes API ---------------- */
 
-  const {
-    nodes,
-    loading: nodesLoading,
-    error: nodesError,
-  } = useNodes();
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchActiveNodes = async () => {
+      try {
+        setNodesLoading(true);
+        setNodesError(false);
+
+        const response = await fetch(API_URL);
+
+        if (!response.ok) {
+          throw new Error('Error al obtener los nodos activos');
+        }
+
+        const data: ActiveResponse = await response.json();
+
+        if (!Array.isArray(data.activeNodes)) {
+          throw new Error('Respuesta inválida del servidor');
+        }
+
+        if (!cancelled) {
+          setActiveNodes(data.activeNodes);
+        }
+      } catch (error) {
+        console.error('Error cargando nodos activos:', error);
+
+        if (!cancelled) {
+          setNodesError(true);
+        }
+      } finally {
+        if (!cancelled) {
+          setNodesLoading(false);
+        }
+      }
+    };
+
+    fetchActiveNodes();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loading = nodesLoading || productsLoading;
 
+  /* ---------------- Available nodes ---------------- */
+
   const availableNodes = useMemo(() => {
-    return nodes.filter((node) => {
-      if (node.deletedAt != null) {
+    return activeNodes.filter((activeNode) => {
+      const node = activeNode.node;
+
+      if (!node || node.deletedAt != null) {
         return false;
       }
 
@@ -102,40 +262,20 @@ export default function PickupNodeScreen() {
         return false;
       }
 
-      const latitude = Number(
-        node.address?.latitude,
-      );
-
-      const longitude = Number(
-        node.address?.longitude,
-      );
-
-      if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
-      ) {
-        return false;
-      }
-
-      if (
-        latitude < -90 ||
-        latitude > 90 ||
-        longitude < -180 ||
-        longitude > 180
-      ) {
+      if (!getNodeCoordinates(node.address)) {
         return false;
       }
 
       return true;
     });
-  }, [nodes, needsCold]);
+  }, [activeNodes, needsCold]);
 
   /* ---------------- Selected node ---------------- */
 
   const selectedNode = useMemo(
     () =>
       availableNodes.find(
-        (node) => node.id === selectedNodeId,
+        (activeNode) => activeNode.id === selectedNodeId,
       ) ?? null,
     [availableNodes, selectedNodeId],
   );
@@ -143,14 +283,18 @@ export default function PickupNodeScreen() {
   /* ---------------- Continue ---------------- */
 
   const handleContinue = () => {
-    if (selectedNodeId === null) {
+    if (!selectedNode) {
       return;
     }
 
     router.push({
       pathname: '/cart/pickup/confirm-pickup-node-final',
       params: {
-        nodeId: selectedNodeId.toString(),
+        // Identificador del nodo físico.
+        nodeId: selectedNode.node.id.toString(),
+
+        // Identificador de la disponibilidad y su horario.
+        activeNodeId: selectedNode.id.toString(),
       },
     });
   };
@@ -192,6 +336,12 @@ export default function PickupNodeScreen() {
         />
 
         <ThemedView style={styles.messageContainer}>
+          <IconSymbol
+            name="exclamationmark.triangle"
+            size={32}
+            color="#D32F2F"
+          />
+
           <ThemedText style={styles.errorText}>
             No se pudieron cargar los nodos de retiro.
           </ThemedText>
@@ -212,6 +362,7 @@ export default function PickupNodeScreen() {
 
       <ThemedView style={styles.container}>
         <View style={styles.content}>
+
           <ThemedText style={styles.description}>
             Seleccioná en el mapa el lugar donde
             querés retirar tu compra.
@@ -233,6 +384,8 @@ export default function PickupNodeScreen() {
             </View>
           )}
 
+          {/* ---------------- Map ---------------- */}
+
           <View style={styles.mapContainer}>
             <Map
               mapStyle={MAP_STYLE}
@@ -243,36 +396,32 @@ export default function PickupNodeScreen() {
                 zoom={12}
               />
 
-              {availableNodes.map((node) => {
-                const latitude = Number(
-                  node.address.latitude,
+              {availableNodes.map((activeNode) => {
+                const coordinates = getNodeCoordinates(
+                  activeNode.node.address,
                 );
 
-                const longitude = Number(
-                  node.address.longitude,
-                );
+                if (!coordinates) {
+                  return null;
+                }
 
                 const selected =
-                  selectedNodeId === node.id;
+                  selectedNodeId === activeNode.id;
 
                 return (
                   <Marker
-                    key={node.id.toString()}
-                    id={node.id.toString()}
-                    lngLat={[
-                      longitude,
-                      latitude,
-                    ]}
+                    key={activeNode.id.toString()}
+                    id={activeNode.id.toString()}
+                    lngLat={coordinates}
                     anchor="bottom"
                     onPress={() => {
-                      setSelectedNodeId(node.id);
+                      setSelectedNodeId(activeNode.id);
                     }}
                   >
                     <View
                       style={[
                         styles.marker,
-                        selected &&
-                          styles.selectedMarker,
+                        selected && styles.selectedMarker,
                       ]}
                     >
                       <IconSymbol
@@ -293,26 +442,51 @@ export default function PickupNodeScreen() {
             {selectedNode ? (
               <>
                 <ThemedText style={styles.nodeName}>
-                  {selectedNode.name}
+                  {selectedNode.node.name}
                 </ThemedText>
 
-                {selectedNode.address?.street && (
+                <View style={styles.infoRow}>
+                  <IconSymbol
+                    name="mappin.and.ellipse"
+                    size={16}
+                    color="#666666"
+                  />
+
                   <ThemedText style={styles.nodeAddress}>
-                    {selectedNode.address.street}
-                    {selectedNode.address.number
-                      ? ` ${selectedNode.address.number}`
-                      : ''}
+                    {formatNodeAddress(
+                      selectedNode.node.address,
+                    )}
                   </ThemedText>
-                )}
+                </View>
 
-                {selectedNode.address?.betweenStreets && (
+                <View style={styles.infoRow}>
+                  <IconSymbol
+                    name="calendar"
+                    size={16}
+                    color="#666666"
+                  />
+
                   <ThemedText style={styles.nodeDetails}>
-                    Entre calles:{' '}
-                    {selectedNode.address.betweenStreets}
+                    Fecha: {formatPickupDate(selectedNode.day)}
                   </ThemedText>
-                )}
+                </View>
 
-                {selectedNode.phone && (
+                <View style={styles.infoRow}>
+                  <IconSymbol
+                    name="clock"
+                    size={16}
+                    color="#666666"
+                  />
+
+                  <ThemedText style={styles.nodeDetails}>
+                    Horario: {selectedNode.dateTimeFrom} a{' '}
+                    {selectedNode.dateTimeTo}
+                  </ThemedText>
+                </View>
+
+                {/* PARA MOSTRAR TELEFONOS Y SI TIENE REFRIGERACION (ME PARECIO INFO DE MAS)
+
+                {selectedNode.node.phone && (
                   <View style={styles.infoRow}>
                     <IconSymbol
                       name="phone.fill"
@@ -321,12 +495,12 @@ export default function PickupNodeScreen() {
                     />
 
                     <ThemedText style={styles.nodeDetails}>
-                      {selectedNode.phone}
+                      {selectedNode.node.phone}
                     </ThemedText>
                   </View>
                 )}
 
-                {selectedNode.hasFridge && (
+                {selectedNode.node.hasFridge && (
                   <View style={styles.infoRow}>
                     <IconSymbol
                       name="snowflake"
@@ -339,6 +513,9 @@ export default function PickupNodeScreen() {
                     </ThemedText>
                   </View>
                 )}
+
+                */}
+
               </>
             ) : (
               <ThemedText style={styles.selectNodeText}>
@@ -353,31 +530,26 @@ export default function PickupNodeScreen() {
               No hay nodos disponibles para esta compra.
             </ThemedText>
           )}
+
         </View>
 
         {/* ---------------- Continue button ---------------- */}
 
         <View style={styles.footer}>
-          <View
+          <Pressable
             style={[
               styles.continueButton,
-              selectedNodeId === null &&
-                styles.disabledButton,
+              !selectedNode && styles.disabledButton,
             ]}
-            pointerEvents={
-              selectedNodeId === null
-                ? 'none'
-                : 'auto'
-            }
+            onPress={handleContinue}
+            disabled={!selectedNode}
           >
-            <ThemedText
-              style={styles.continueButtonText}
-              onPress={handleContinue}
-            >
+            <ThemedText style={styles.continueButtonText}>
               Continuar
             </ThemedText>
-          </View>
+          </Pressable>
         </View>
+
       </ThemedView>
     </>
   );
@@ -388,41 +560,42 @@ export default function PickupNodeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'space-between',
   },
 
   content: {
     flex: 1,
-    padding: 16,
-    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
 
   description: {
     fontSize: 14,
-    lineHeight: 20,
+    marginBottom: 12,
   },
 
   coldWarning: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: 'rgba(21, 101, 192, 0.08)',
+    padding: 10,
+    marginBottom: 12,
+    backgroundColor: '#E3F2FD',
+    borderRadius: 8,
   },
 
   coldWarningText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
     color: '#1565C0',
+    fontSize: 12,
   },
 
   mapContainer: {
     flex: 1,
-    minHeight: 220,
-    borderRadius: 12,
+    minHeight: 180,
     overflow: 'hidden',
+    borderRadius: 12,
+    marginBottom: 12,
   },
 
   map: {
@@ -430,47 +603,45 @@ const styles = StyleSheet.create({
   },
 
   marker: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#2E7D32',
+    borderRadius: 22,
     borderWidth: 2,
     borderColor: '#FFFFFF',
-    elevation: 5,
   },
 
   selectedMarker: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#1B5E20',
+    width: 46,
+    height: 46,
+    backgroundColor: '#1565C0',
     borderWidth: 3,
-    borderColor: '#FFFFFF',
   },
 
   nodeInfoContainer: {
-    minHeight: 110,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 6,
+    minHeight: 125,
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#80808015',
+    gap: 7,
   },
 
   nodeName: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: 'bold',
+    marginBottom: 2,
   },
 
   nodeAddress: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 13,
   },
 
   nodeDetails: {
     fontSize: 13,
-    color: '#666666',
   },
 
   infoRow: {
@@ -480,14 +651,34 @@ const styles = StyleSheet.create({
   },
 
   selectNodeText: {
-    fontSize: 14,
-    color: '#666666',
+    fontSize: 13,
+    color: '#777777',
+    textAlign: 'center',
   },
 
-  errorText: {
-    fontSize: 14,
-    color: '#C62828',
-    textAlign: 'center',
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+
+  continueButton: {
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2E7D32',
+    borderRadius: 10,
+  },
+
+  disabledButton: {
+    backgroundColor: '#A5A5A5',
+    opacity: 0.6,
+  },
+
+  continueButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
 
   loadingContainer: {
@@ -502,29 +693,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
+    gap: 12,
   },
 
-  footer: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 24,
-  },
-
-  continueButton: {
-    height: 50,
-    borderRadius: 10,
-    backgroundColor: '#2E7D32',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  disabledButton: {
-    backgroundColor: '#AAAAAA',
-  },
-
-  continueButtonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
+  errorText: {
+    color: '#D32F2F',
+    textAlign: 'center',
+    fontSize: 14,
   },
 });

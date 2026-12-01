@@ -52,6 +52,8 @@ const MAPPING = {
   'snowflake': 'ac-unit',
   'phone.fill': 'phone',
   'checkmark.circle.fill': 'check-circle',
+  'calendar': 'calendar-today',
+  'clock': 'access-time',
 
   /** Otros */
   'gearshape.fill': 'settings',

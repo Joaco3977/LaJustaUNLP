@@ -8,7 +8,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { Product, ProductCard } from '@/components/product-card';
+import { ProductCard } from '@/components/product-card';
 import { ProductDetail } from '@/components/product-detail';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -22,6 +22,11 @@ import { useCartStore } from '@/stores/cart.store';
 const GRID_GAP = 12;
 const HORIZONTAL_PADDING = 16;
 
+const ACTIVE_ROUND_URL =
+  'https://lajustaunlp.com.ar/api/general/active';
+
+type RoundStatus = 'loading' | 'active' | 'inactive' | 'error';
+
 export default function CartScreen() {
   const {
     cart,
@@ -30,6 +35,9 @@ export default function CartScreen() {
 
   const [selectedProductId, setSelectedProductId] =
     useState<number | null>(null);
+
+  const [roundStatus, setRoundStatus] =
+    useState<RoundStatus>('loading');
 
   const tab = useThemeColor({}, 'tab');
   const background = useThemeColor({}, 'background');
@@ -40,8 +48,49 @@ export default function CartScreen() {
 
   const { width } = useWindowDimensions();
 
+  /*
+   * Cargamos el carrito.
+   */
   useEffect(() => {
     loadCart();
+  }, []);
+
+  /*
+   * Verificamos si existe una ronda activa.
+   *
+   * - Response 200 con contenido: ronda activa.
+   * - Response 200 vacío: ronda inactiva.
+   * - Error HTTP o de conexión: no permitimos continuar.
+   */
+  useEffect(() => {
+    const checkActiveRound = async () => {
+      try {
+        const response = await fetch(ACTIVE_ROUND_URL);
+
+        if (!response.ok) {
+          throw new Error(
+            `Error al consultar la ronda: ${response.status}`
+          );
+        }
+
+        const responseText = await response.text();
+
+        if (responseText.trim().length === 0) {
+          setRoundStatus('inactive');
+        } else {
+          setRoundStatus('active');
+        }
+      } catch (error) {
+        console.error(
+          'Error verificando la ronda:',
+          error
+        );
+
+        setRoundStatus('error');
+      }
+    };
+
+    checkActiveRound();
   }, []);
 
   /*
@@ -98,6 +147,20 @@ export default function CartScreen() {
    */
   const cardWidth =
     (width - HORIZONTAL_PADDING * 2 - GRID_GAP) / 2;
+
+  /*
+   * Estado visual y texto del botón.
+   */
+  const canContinue = roundStatus === 'active';
+
+  const continueButtonText =
+    roundStatus === 'active'
+      ? 'Continuar'
+      : roundStatus === 'inactive'
+        ? 'Ronda inactiva'
+        : roundStatus === 'error'
+          ? 'No se pudo verificar'
+          : 'Verificando ronda...';
 
   return (
     <>
@@ -192,8 +255,13 @@ export default function CartScreen() {
           <Pressable
             style={[
               styles.continueButton,
-              { backgroundColor: button },
+              {
+                backgroundColor: canContinue
+                  ? button
+                  : '#9E9E9E',
+              },
             ]}
+            disabled={!canContinue}
             onPress={() =>
               router.push('/cart/confirm-products')
             }
@@ -205,7 +273,7 @@ export default function CartScreen() {
                 fontWeight: 'bold',
               }}
             >
-              Continuar
+              {continueButtonText}
             </ThemedText>
           </Pressable>
         </View>
