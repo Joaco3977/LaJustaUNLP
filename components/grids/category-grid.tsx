@@ -1,3 +1,4 @@
+
 import {
   Dimensions,
   Image,
@@ -88,11 +89,10 @@ export function CategoryGrid({ categories, onPress }: Props) {
           CATEGORY_IMAGES[item.id] ?? FALLBACK_IMAGE;
 
         return (
-          <Pressable
+          <View
             key={item.id}
-            onPress={() => onPress(item)}
             style={[
-              styles.card,
+              styles.shadowContainer,
               {
                 width: ITEM_SIZE,
                 marginRight: isLastColumn ? 0 : COLUMN_GAP,
@@ -100,12 +100,20 @@ export function CategoryGrid({ categories, onPress }: Props) {
               },
             ]}
           >
-            <Image source={imageSource} style={styles.image} />
+            <Pressable
+              onPress={() => onPress(item)}
+              style={styles.card}
+            >
+              <Image
+                source={imageSource}
+                style={styles.image}
+              />
 
-            <ThemedText style={styles.cardText}>
-              {item.name}
-            </ThemedText>
-          </Pressable>
+              <ThemedText style={styles.cardText}>
+                {item.name}
+              </ThemedText>
+            </Pressable>
+          </View>
         );
       })}
     </View>
@@ -118,24 +126,34 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
 
+  // Contenedor exterior: solamente dibuja la sombra.
+  shadowContainer: {
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+
+    shadowColor: '#000',
+    shadowOpacity: 0.20,
+    shadowRadius: 6,
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+
+    elevation: 5,
+  },
+
+  // Contenedor interior: contiene el contenido de la tarjeta.
   card: {
     alignItems: 'center',
     minHeight: ITEM_SIZE + 40,
-
     borderRadius: 14,
-
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
-
-    elevation: 5,
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
   },
 
   image: {
     width: ITEM_SIZE,
     height: ITEM_SIZE,
-    borderRadius: 14,
   },
 
   cardText: {

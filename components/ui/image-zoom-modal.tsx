@@ -1,10 +1,19 @@
+
 import { ThemedText } from '@/components/themed-text';
 import React, { useEffect } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+
 import {
   Gesture,
   GestureDetector,
+  GestureHandlerRootView,
 } from 'react-native-gesture-handler';
+
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -17,6 +26,9 @@ type Props = {
   backgroundColor: string;
 };
 
+const MIN_SCALE = 1;
+const MAX_SCALE = 4;
+
 export function ImageZoomModal({
   visible,
   image,
@@ -28,36 +40,60 @@ export function ImageZoomModal({
 
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
+
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
 
+  // ---------------- ZOOM CON DOS DEDOS ----------------
+
   const pinch = Gesture.Pinch()
-    .onUpdate((e) => {
-      scale.value = savedScale.value * e.scale;
+    .onUpdate((event) => {
+      const nextScale = savedScale.value * event.scale;
+
+      scale.value = Math.min(
+        Math.max(nextScale, MIN_SCALE),
+        MAX_SCALE
+      );
     })
     .onEnd(() => {
       savedScale.value = scale.value;
+
+      if (scale.value === MIN_SCALE) {
+        translateX.value = 0;
+        translateY.value = 0;
+        savedX.value = 0;
+        savedY.value = 0;
+      }
     });
 
+  // ---------------- DESPLAZAMIENTO ----------------
+
   const pan = Gesture.Pan()
-    .onUpdate((e) => {
-      translateX.value = savedX.value + e.translationX;
-      translateY.value = savedY.value + e.translationY;
+    .onUpdate((event) => {
+      if (scale.value <= MIN_SCALE) return;
+
+      translateX.value = savedX.value + event.translationX;
+      translateY.value = savedY.value + event.translationY;
     })
     .onEnd(() => {
       savedX.value = translateX.value;
       savedY.value = translateY.value;
     });
 
+  // Permite utilizar ambos gestos simultáneamente.
   const gesture = Gesture.Simultaneous(pinch, pan);
+
+  // ---------------- ANIMACIÓN ----------------
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
-      { scale: scale.value },
       { translateX: translateX.value },
       { translateY: translateY.value },
+      { scale: scale.value },
     ],
   }));
+
+  // ---------------- REINICIAR AL ABRIR ----------------
 
   useEffect(() => {
     if (visible) {
@@ -70,7 +106,7 @@ export function ImageZoomModal({
       savedX.value = 0;
       savedY.value = 0;
     }
-  }, [savedScale, savedX, savedY, scale, translateX, translateY, visible]);
+  }, [visible]);
 
   return (
     <Modal
@@ -79,26 +115,36 @@ export function ImageZoomModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View
-        style={[
-          styles.container,
-          { backgroundColor },
-        ]}
-      >
-        <Pressable style={styles.close} onPress={onClose}>
-          <ThemedText style={styles.closeText}>✕</ThemedText>
-        </Pressable>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <View
+          style={[
+            styles.container,
+            { backgroundColor },
+          ]}
+        >
+          <Pressable
+            style={styles.close}
+            onPress={onClose}
+          >
+            <ThemedText style={styles.closeText}>
+              ✕
+            </ThemedText>
+          </Pressable>
 
-        <GestureDetector gesture={gesture}>
-          <Animated.View style={styles.center}>
-            <Animated.Image
-              source={image}
-              style={[styles.image, animatedStyle]}
-              resizeMode="contain"
-            />
-          </Animated.View>
-        </GestureDetector>
-      </View>
+          <GestureDetector gesture={gesture}>
+            <Animated.View style={styles.center}>
+              <Animated.Image
+                source={image}
+                style={[
+                  styles.image,
+                  animatedStyle,
+                ]}
+                resizeMode="contain"
+              />
+            </Animated.View>
+          </GestureDetector>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }

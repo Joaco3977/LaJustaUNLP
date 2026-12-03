@@ -1,12 +1,12 @@
+
 import { ThemedText } from '@/components/themed-text';
 import {
-  Image,
-  ImageSourcePropType,
   Pressable,
   StyleSheet,
   View,
   useColorScheme,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 
@@ -25,10 +25,9 @@ type Props = {
   onPress: (id: number) => void;
 };
 
-const getProductImage = (
-  images?: ProductImage[]
-): ImageSourcePropType => {
+const getProductImage = (images?: ProductImage[]) => {
   const imageUrl = images?.[0]?.value;
+
   return imageUrl ? { uri: imageUrl } : noImage;
 };
 
@@ -73,10 +72,8 @@ export function ProductCard({ product, width, onPress }: Props) {
     decreaseQuantity(product.id);
   };
 
-  // Controla si se muestra el diálogo "Eliminar producto".
   const [confirmRemoveVisible, setConfirmRemoveVisible] = useState(false);
 
-  // El tacho ya no elimina: solo abre la confirmación.
   const handleRemove = () => {
     setConfirmRemoveVisible(true);
   };
@@ -88,184 +85,183 @@ export function ProductCard({ product, width, onPress }: Props) {
 
   return (
     <>
-    <Pressable
-      onPress={() => onPress(product.id)}
-      style={[
-        styles.card,
-        {
-          width,
-          backgroundColor: theme.card,
-        },
-      ]}
-    >
-      {outOfStock && (
-        <View
-          style={[
-            styles.outOfStockRibbon,
-            { backgroundColor: theme.outOfStockRibon },
-          ]}
-        >
-          <ThemedText
-            type="defaultSemiBold"
-            color="outOfStockRibonText"
-            style={styles.outOfStockText}
+      <Pressable
+        onPress={() => onPress(product.id)}
+        style={[
+          styles.card,
+          {
+            width,
+            backgroundColor: theme.card,
+          },
+        ]}
+      >
+        {outOfStock && (
+          <View
+            style={[
+              styles.outOfStockRibbon,
+              { backgroundColor: theme.outOfStockRibon },
+            ]}
           >
-            SIN STOCK
-          </ThemedText>
-        </View>
-      )}
-
-      <Image
-        source={getProductImage(product.images)}
-        style={[styles.image, { height: width }]}
-      />
-
-      <View style={styles.content}>
-        <ThemedText type="cardTitle" color="title">
-          {product.title}
-        </ThemedText>
-
-        {!!product.brand && (
-          <ThemedText
-            type="cardInfo"
-            color="brandText"
-            style={styles.meta}
-          >
-            {product.brand}
-          </ThemedText>
-        )}
-
-        {!!product.unitDescription && (
-          <ThemedText
-            color="unitDescriptionText"
-            type="unitDescriptionText"
-            style={styles.meta}
-          >
-            {product.unitDescription}
-          </ThemedText>
-        )}
-      </View>
-
-      <View style={styles.footer}>
-        <View
-          style={[
-            styles.footerSection,
-            { backgroundColor: theme.unitBackground || '#e0e0e0' },
-          ]}
-        >
-          {!!unitInfo && (
             <ThemedText
-              type="unitDescriptionText"
-              numberOfLines={1}
-              color="unitDescriptionText"
+              type="defaultSemiBold"
+              color="outOfStockRibonText"
+              style={styles.outOfStockText}
             >
-              {unitInfo}
+              SIN STOCK
+            </ThemedText>
+          </View>
+        )}
+
+        <Image
+          source={getProductImage(product.images)}
+          style={[styles.image, { height: width }]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={150}
+        />
+
+        <View style={styles.content}>
+          <ThemedText type="cardTitle" color="title">
+            {product.title}
+          </ThemedText>
+
+          {!!product.brand && (
+            <ThemedText
+              type="cardInfo"
+              color="brandText"
+              style={styles.meta}
+            >
+              {product.brand}
+            </ThemedText>
+          )}
+
+          {!!product.unitDescription && (
+            <ThemedText
+              color="unitDescriptionText"
+              type="unitDescriptionText"
+              style={styles.meta}
+            >
+              {product.unitDescription}
             </ThemedText>
           )}
         </View>
 
-        <View
-          style={[
-            styles.footerSection,
-            { backgroundColor: theme.priceBackground },
-          ]}
-        >
-          <ThemedText
-            type="unitDescriptionText"
-            color="text"
+        <View style={styles.footer}>
+          <View
+            style={[
+              styles.footerSection,
+              { backgroundColor: theme.unitBackground || '#e0e0e0' },
+            ]}
           >
-            ${product.price}
-          </ThemedText>
-        </View>
-      </View>
+            {!!unitInfo && (
+              <ThemedText
+                type="unitDescriptionText"
+                numberOfLines={1}
+                color="unitDescriptionText"
+              >
+                {unitInfo}
+              </ThemedText>
+            )}
+          </View>
 
-      {/* Acciones del carrito */}
-      {!outOfStock && (
-        <View
-          style={[
-            styles.cartActions,
-            { backgroundColor: theme.card },
-          ]}
-        >
-          {quantity === 0 ? (
-            <Pressable
-              onPress={handleAddToCart}
-              style={styles.addToCartButton}
-              hitSlop={4}
+          <View
+            style={[
+              styles.footerSection,
+              { backgroundColor: theme.priceBackground },
+            ]}
+          >
+            <ThemedText
+              type="unitDescriptionText"
+              color="text"
             >
-              <MaterialIcons
-                name="shopping-cart"
-                size={20}
-                color="#555"
-              />
-            </Pressable>
-          ) : (
-            <View style={styles.quantityControls}>
+              ${product.price}
+            </ThemedText>
+          </View>
+        </View>
+
+        {!outOfStock && (
+          <View
+            style={[
+              styles.cartActions,
+              { backgroundColor: theme.card },
+            ]}
+          >
+            {quantity === 0 ? (
               <Pressable
-                onPress={handleDecrease}
-                style={styles.quantityButton}
+                onPress={handleAddToCart}
+                style={styles.addToCartButton}
                 hitSlop={4}
               >
                 <MaterialIcons
-                  name="arrow-back"
-                  size={18}
+                  name="shopping-cart"
+                  size={20}
                   color="#555"
                 />
               </Pressable>
+            ) : (
+              <View style={styles.quantityControls}>
+                <Pressable
+                  onPress={handleDecrease}
+                  style={styles.quantityButton}
+                  hitSlop={4}
+                >
+                  <MaterialIcons
+                    name="arrow-back"
+                    size={18}
+                    color="#555"
+                  />
+                </Pressable>
 
-              <ThemedText
-                type="defaultSemiBold"
-                color="text"
-                style={styles.quantityText}
-              >
-                {quantity}
-              </ThemedText>
+                <ThemedText
+                  type="defaultSemiBold"
+                  color="text"
+                  style={styles.quantityText}
+                >
+                  {quantity}
+                </ThemedText>
 
-              <Pressable
-                onPress={handleIncrease}
-                style={[
-                  styles.quantityButton,
-                  quantity >= stock && styles.disabledButton,
-                ]}
-                disabled={quantity >= stock}
-                hitSlop={4}
-              >
-                <MaterialIcons
-                  name="arrow-forward"
-                  size={18}
-                  color={quantity >= stock ? '#aaa' : '#555'}
-                />
-              </Pressable>
+                <Pressable
+                  onPress={handleIncrease}
+                  style={[
+                    styles.quantityButton,
+                    quantity >= stock && styles.disabledButton,
+                  ]}
+                  disabled={quantity >= stock}
+                  hitSlop={4}
+                >
+                  <MaterialIcons
+                    name="arrow-forward"
+                    size={18}
+                    color={quantity >= stock ? '#aaa' : '#555'}
+                  />
+                </Pressable>
 
-              <Pressable
-                onPress={handleRemove}
-                style={styles.quantityButton}
-                hitSlop={4}
-              >
-                <MaterialIcons
-                  name="delete-outline"
-                  size={19}
-                  color="#777"
-                />
-              </Pressable>
-            </View>
-          )}
-        </View>
-      )}
-    </Pressable>
+                <Pressable
+                  onPress={handleRemove}
+                  style={styles.quantityButton}
+                  hitSlop={4}
+                >
+                  <MaterialIcons
+                    name="delete-outline"
+                    size={19}
+                    color="#777"
+                  />
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+      </Pressable>
 
-    {/* Confirmación antes de quitar el producto del carrito.
-        Va FUERA del Pressable de la card para que un toque en el
-        diálogo no "suba" a la card y abra el detalle del producto. */}
-    <ConfirmModal
-      visible={confirmRemoveVisible}
-      title="Eliminar producto"
-      description="¿Estás seguro de que querés eliminar este producto del carrito?"
-      confirmText="Eliminar"
-      cancelText="Cancelar"
-      onCancel={() => setConfirmRemoveVisible(false)}
-      onConfirm={confirmRemove}
-    />
+      <ConfirmModal
+        visible={confirmRemoveVisible}
+        title="Eliminar producto"
+        description="¿Estás seguro de que querés eliminar este producto del carrito?"
+        confirmText="Eliminar"
+        cancelText="Cancelar"
+        onCancel={() => setConfirmRemoveVisible(false)}
+        onConfirm={confirmRemove}
+      />
     </>
   );
 }

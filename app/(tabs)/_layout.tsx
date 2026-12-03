@@ -1,6 +1,13 @@
+
 import { Redirect, Tabs, useRouter } from 'expo-router';
 import React from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+  Text,
+} from 'react-native';
 
 import { HapticTab } from '@/components/haptic-tab';
 import { ThemedText } from '@/components/themed-text';
@@ -39,6 +46,13 @@ export default function TabLayout() {
 
         tabBarStyle: {
           backgroundColor: theme.tab,
+          height: 70,
+          paddingBottom: 10,
+          paddingTop: 5,
+        },
+
+        tabBarItemStyle: {
+          paddingBottom: 2,
         },
 
         tabBarActiveTintColor: theme.tabIconSelected,
@@ -69,19 +83,23 @@ export default function TabLayout() {
 
         headerRight: () => (
           <View style={styles.headerRightContainer}>
-            <Pressable onPress={() => router.push('/cart')}>
+            <Pressable
+              onPress={() => router.push('/cart')}
+              hitSlop={10}
+              style={styles.cartButton}
+            >
               <View style={styles.cartIconWrapper}>
                 <IconSymbol
                   name="cart.fill"
-                  size={32}
+                  size={36}
                   color={theme.tabIconDefault}
                 />
 
                 {totalItems > 0 && (
                   <View style={styles.badge}>
-                    <ThemedText style={styles.badgeText}>
-                      {totalItems}
-                    </ThemedText>
+                    <Text style={styles.badgeText}>
+                      {totalItems > 99 ? '99+' : totalItems}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -159,32 +177,51 @@ const styles = StyleSheet.create({
   leftContainer: {
     paddingLeft: 16,
   },
+
   headerRightContainer: {
     marginRight: 16,
   },
+
   logo: {
     width: 48,
     height: 48,
     borderRadius: 16,
   },
+
+  cartButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   cartIconWrapper: {
     position: 'relative',
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+
   badge: {
     position: 'absolute',
-    top: -6,
-    right: -8,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    top: -3,
+    right: -5,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: '#ff7043',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#fff',
   },
+
   badgeText: {
     color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
+    textAlign: 'center',
+    includeFontPadding: false,
+    lineHeight: 12,
   },
 });
